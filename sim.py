@@ -17,6 +17,10 @@ r_v = 1 − P(h_v=0, o_{v,acct}=0, o_{v,ad}=0, o_{v,cloud}=0 | x_{v,1..t}, ді�
 Політики: B0 «перевстановили = чисто», B1 «стала α», B2 факторизована модель без
 ансамблю й відмови, F повна система (ансамбль K + конформна відмова).
 Моделі B1/B2/F навчаються на емуляції S1+S2 (S3 для них — незнайомий розподіл).
+V4 (03.12): FG — та сама система F, але навчання й конформне калібрування додатково на інцидентах від
+генеративного нападника (стратегії qwen3:8b, attackers.py); FR — контроль, той самий обсяг інцидентів
+з параметрами, вибраними рівномірно випадково. S4 — тестовий сценарій зі стратегіями іншої моделі
+(Foundation-Sec-8B), по одній стратегії на прогін.
 
 Запуск: python3 sim.py  → results.json, results.md
 """
@@ -26,6 +30,8 @@ import time
 
 import numpy as np
 from scipy import stats
+
+import attackers
 
 # ---------------------------------------------------------------- параметри
 T_MAX = 72            # год, найдовше утримання під обмеженням (далі вузол не повернено)
@@ -72,10 +78,43 @@ N_LOOK = 24              # год, горизонт планувальника �
 SUBSETS = ((np.arange(32)[:, None] >> np.arange(5)) & 1).astype(bool)  # усі S ⊆ A, S[0] = ∅
 NGRID = np.arange(N_LOOK + 1)
 
-SCEN = ["S1", "S2", "S3", "S3m"]
-POL = ["B0", "B1", "B1p", "B2", "Fe", "F"]   # B1p = B1⁺; Fe — ансамбль F без конформної відмови
+SCEN = ["S1", "S2", "S3", "S3m", "S4"]
+SID = {"S1": 0, "S2": 1, "S3": 2, "S3m": 3, "S4": 4, "G": 5}   # індекс у seed прогону
+POL = ["B0", "B1", "B1p", "B2", "Fe", "F", "FR", "FG"]   # B1p = B1⁺; Fe — ансамбль F без конформної відмови
+CONF_POL = ("F", "FR", "FG")                 # політики з конформною відмовою
+SEED_POOL = 30_000                           # seed випадкового контрольного пулу FR
 POL_ALL = POL
 PADAPTS = [0.3, 0.7, 1.0]   # чутливість до P_ADAPT у S3
+
+
+
+
+def _prof(offhost, adaptive, p_dc=0.0, p_harv=0.0, p_cloud=0.0, p_adapt=0.0, acct_share=0.6, p_sensor=0.0,
+          p_edr=0.0, kappa=1.0, vol=(0.0, 0.0), delta=0.10):
+    return dict(offhost=offhost, adaptive=adaptive, p_dc=p_dc, p_harv=p_harv, p_cloud=p_cloud, p_adapt=p_adapt,
+                acct_share=acct_share, p_sensor=p_sensor, p_edr=p_edr, kappa=kappa, vol=vol, delta=delta)
+
+
+# параметри нападника для сценаріїв; профілі генеративного нападника мають ті самі ключі (attackers.to_profile)
+PROFILES = {"S1": _prof(False, False),
+            "S2": _prof(True, False, P_DC, P_HARV, P_CLOUD),
+            "S3": _prof(True, True, P_DC, P_HARV, P_CLOUD, P_ADAPT, 0.6, P_SENSOR, P_EDR, KAPPA,
+                        (VOL_SELF, VOL_SEG), DELTA["S3"]),
+            "S3m": _prof(True, True, P_DC, P_HARV, P_CLOUD, P_ADAPT, 0.6, P_SENSOR, P_EDR, KAPPA,
+                         (0.0, 0.0), DELTA["S3m"])}
+TEST_POOL = []             # профілі S4 (заповнює run_all з attackers/test.jsonl)
+
+
+def scen_prof(scen, seed):
+    if scen == "S4":
+        return TEST_POOL[(seed - SEED0) % len(TEST_POOL)]
+    return PROFILES[scen]
+
+
+def random_pool(n, seed):
+    """Контроль FR: n профілів з рівномірно випадковими значеннями всіх параметрів стратегії."""
+    rng = np.random.default_rng(seed)
+    return [attackers.to_profile({k: float(rng.random()) for k in attackers.PARAMS}) for _ in range(n)]
 
 
 # ---------------------------------------------------------------- граф
@@ -139,8 +178,8 @@ def build_net(seed=0):
 
 
 # ---------------------------------------------------------------- інцидент
-def new_incident(G, scen, rng, p_adapt=None):
-    p_adapt = P_ADAPT if p_adapt is None else p_adapt
+def new_incident(G, prof, rng, p_adapt=None):
+    p_adapt = prof["p_adapt"] if p_adapt is None else p_adapt
     V, ix = G["V"], G["ix"]
     comp = [int(rng.integers(150))]
     n_target = int(rng.integers(15, 31))
@@ -149,30 +188,30 @@ def new_incident(G, scen, rng, p_adapt=None):
         if u not in comp and G["kind"][u] != "dc":
             comp.append(u)
     gt = False
-    if scen != "S1" and rng.random() < P_DC:
+    if prof["offhost"] and rng.random() < prof["p_dc"]:
         comp.append(ix["dc"])
         gt = True
-    if scen in ("S3", "S3m"):
-        if rng.random() < P_SENSOR:
+    if prof["adaptive"]:
+        if rng.random() < prof["p_sensor"]:
             s = ix[f"ns{1 + int(rng.integers(3))}"]
             comp.append(s) if s not in comp else None
-        if rng.random() < P_EDR and ix["edr"] not in comp:
+        if rng.random() < prof["p_edr"] and ix["edr"] not in comp:
             comp.append(ix["edr"])
     H = np.zeros(V, bool)
     H[comp] = True
     acc = np.zeros(G["n_acc"], bool)
     Oc = np.zeros(V, bool)
     accs_of = [np.where(G["M"][v])[0] for v in range(V)]
-    if scen != "S1":
+    if prof["offhost"]:
         for w in comp:
-            if rng.random() < P_HARV:
+            if rng.random() < prof["p_harv"]:
                 acc[rng.choice(accs_of[w])] = True
-            if G["kind"][w] == "ws" and rng.random() < P_CLOUD:
+            if G["kind"][w] == "ws" and rng.random() < prof["p_cloud"]:
                 Oc[w] = True
-    if scen in ("S3", "S3m"):                       # адаптивне перенесення закріплення
+    if prof["adaptive"]:                            # адаптивне перенесення закріплення
         for w in comp:
             if rng.random() < p_adapt:
-                if rng.random() < 0.6:
+                if rng.random() < prof["acct_share"]:
                     acc[rng.choice(accs_of[w])] = True
                 else:
                     Oc[w] = True
@@ -233,38 +272,43 @@ def playbook(G, st, rng):
     return acts
 
 
-def features(G, st, scen, idx, z):
+def features(G, st, prof, idx, z):
     """x_{v,t} = (скор хоста, acct, ad, cloud, повнота телеметрії)."""
     O = offhost(G, st)[idx]
     H = st["H"][idx]
-    k = KAPPA if scen in ("S3", "S3m") else 1.0
+    k = prof["kappa"]
     x = z.copy()
     x[:, 0] += MU_H * k * H
     x[:, 1:4] += MU_O * k * O
-    if scen == "S3":
+    if prof["vol"][0] != 0.0 or prof["vol"][1] != 0.0:
         anyc = H | O.any(1)
         seg = st["H"][G["sensor_of"][idx]] | st["H"][G["ix"]["edr"]]
-        x[:, 4] += np.where(anyc, VOL_SELF, np.where(seg, VOL_SEG, 0.0))
+        x[:, 4] += np.where(anyc, prof["vol"][0], np.where(seg, prof["vol"][1], 0.0))
     return x
 
 
 # ---------------------------------------------------------------- навчання (емуляція S1+S2)
-def gen_data(G, n_runs, seed0):
+def emu_run(G, prof, rng):
+    st = new_incident(G, prof, rng)
+    idx = np.where(st["R"])[0]
+    lab0 = np.c_[st["H"][idx], offhost(G, st)[idx]]
+    acts = playbook(G, st, rng)
+    X, L = [], []
+    for _ in range(W_TRAIN):
+        X.append(features(G, st, prof, idx, rng.standard_normal((len(idx), 5))))
+        L.append(np.c_[st["H"][idx], offhost(G, st)[idx]])
+    return dict(conf=st["conf"][idx], lab0=lab0, X=np.array(X), L=np.array(L),
+                host_act=np.array([a[0] for a in acts.values()])[lab0[:, 0]])
+
+
+def gen_data(G, n_runs, seed0, pool=None):
+    """Емуляція S1+S2; з pool — ще по одному інциденту на кожен профіль генеративного (або випадкового) пулу."""
     runs = []
     for scen in ("S1", "S2"):
         for r in range(n_runs):
-            rng = np.random.default_rng([seed0, r, scen == "S2"])
-            st = new_incident(G, scen, rng)
-            idx = np.where(st["R"])[0]
-            lab0 = np.c_[st["H"][idx], offhost(G, st)[idx]]
-            acts = playbook(G, st, rng)
-            hits = [a for a in acts.values() if a[0] in (0, 1)]
-            X, L = [], []
-            for _ in range(W_TRAIN):
-                X.append(features(G, st, scen, idx, rng.standard_normal((len(idx), 5))))
-                L.append(np.c_[st["H"][idx], offhost(G, st)[idx]])
-            runs.append(dict(conf=st["conf"][idx], lab0=lab0, X=np.array(X), L=np.array(L),
-                             host_act=np.array([a[0] for a in acts.values()])[lab0[:, 0]]))
+            runs.append(emu_run(G, PROFILES[scen], np.random.default_rng([seed0, r, scen == "S2"])))
+    for k, prof in enumerate(pool or []):
+        runs.append(emu_run(G, prof, np.random.default_rng([seed0, k, 7])))
     return runs
 
 
@@ -328,7 +372,7 @@ def nonconf(th, x):
     return (z ** 2).min(-1).sum(-1) + ((x[..., 4] - th["vol"][0]) / th["vol"][1]) ** 2
 
 
-def calibration(G, th, ens):
+def calibration(G, th, ens, pool=None):
     """Конформне калібрування. Оцінки невідповідності рахуються тією самою моделлю th, що й тестові,
     і в тих самих умовах: політика F проганяється на окремих калібрувальних інцидентах S1/S2
     (seed SEED_CAL…), а статистика записується в момент кандидата на повернення (r^+ ≤ ρ),
@@ -338,6 +382,8 @@ def calibration(G, th, ens):
     for scen in ("S1", "S2"):
         for i in range(N_CAL):
             simulate(G, scen, "F", RHO, ens, dict(th=th), SEED_CAL + i, collect=sets)
+    for i in range(N_CAL if pool else 0):        # V4: калібрувальні інциденти пулу (інші seed, ніж навчальні)
+        simulate(G, "G", "F", RHO, ens, dict(th=th), SEED_CAL + i, collect=sets, prof=pool[i % len(pool)])
     return dict(th=th, sets={w: np.sort(v) for w, v in sets.items()},
                 n={w: len(v) for w, v in sets.items()})
 
@@ -351,10 +397,11 @@ def risk(P):
     return 1 - np.prod(1 - P, axis=-1)
 
 
-def simulate(G, scen, pol, rho, models, cal, seed, p_adapt=None, collect=None):
-    sid = SCEN.index(scen)
+def simulate(G, scen, pol, rho, models, cal, seed, p_adapt=None, collect=None, prof=None):
+    sid = SID[scen]
+    prof = prof or scen_prof(scen, seed)
     V = G["V"]
-    st = new_incident(G, scen, np.random.default_rng([seed, sid, 0]), p_adapt)
+    st = new_incident(G, prof, np.random.default_rng([seed, sid, 0]), p_adapt)
     res0 = st["H"] | offhost(G, st).any(1)             # залишкова компрометація до плейбука
     acts = playbook(G, st, np.random.default_rng([seed, sid, 1]))
     Z = np.random.default_rng([seed, sid, 2]).standard_normal((T_MAX, V, 5))
@@ -444,7 +491,7 @@ def simulate(G, scen, pol, rho, models, cal, seed, p_adapt=None, collect=None):
         idx = np.where(free)[0]
         if len(idx) == 0:
             continue
-        x = features(G, st, scen, idx, Z[t, idx])
+        x = features(G, st, prof, idx, Z[t, idx])
         for m, th in enumerate(ms):                       # байєсівське оновлення (фільтрація)
             if single:
                 l1 = stats.norm.logpdf(x[:, :4], th["mu_z"][:, 1], th["sd_z"][:, 1]).sum(1)
@@ -463,7 +510,7 @@ def simulate(G, scen, pol, rho, models, cal, seed, p_adapt=None, collect=None):
         r_pt, r_up = r_of(P[:, idx])
         for n, v in enumerate(idx):
             if r_up[n] <= rho:
-                if pol == "F" and not an_done[v]:
+                if pol in CONF_POL and not an_done[v]:
                     w = min(nobs[v], W_CONF)
                     s = nonconf(cal["th"], hist[v, :w]).mean()
                     n_chk += 1
@@ -550,7 +597,7 @@ def simulate(G, scen, pol, rho, models, cal, seed, p_adapt=None, collect=None):
         recomp_res |= re & (t - t_rel <= T_FU)
         ever |= newact
         active |= newact
-        det = active & (rng.random(V) < DELTA[scen])
+        det = active & (rng.random(V) < prof["delta"])
         active &= ~det
         gone |= det
     down = np.where(ret, t_rel, T_MAX)[R].sum()
@@ -598,34 +645,54 @@ def summarize(res):
     return out
 
 
-def run_all():
-    t0 = time.time()
-    G = build_net()
-    tr_runs = gen_data(G, N_TRAIN, SEED_TRAIN)
-    rq = np.random.default_rng(SEED_TRAIN + 1)
-    trials = [rq.random(N_QTRIAL) < Q_TRUE[a].max() for a in range(5)]
+def train(G, trials, pool=None):
+    """Навчання θ, ансамблю K і конформне калібрування (pool — додаткові інциденти V4)."""
+    tr_runs = gen_data(G, N_TRAIN, SEED_TRAIN, pool)
     th = fit(tr_runs, trials)
     ens = []
     for k in range(K_ENS):                 # бутстреп навчальних прогонів і випробувань дій
         rb = np.random.default_rng([SEED_TRAIN, 99, k])
         ens.append(model_b2(fit([tr_runs[i] for i in rb.integers(len(tr_runs), size=len(tr_runs))],
                                 [tr[rb.integers(N_QTRIAL, size=N_QTRIAL)] for tr in trials])))
-    cal = calibration(G, th, ens)
-    print("калібрування: кількість оцінок за w", cal["n"], flush=True)
+    return th, ens, calibration(G, th, ens, pool)
+
+
+def run_all():
+    t0 = time.time()
+    G = build_net()
+    rq = np.random.default_rng(SEED_TRAIN + 1)
+    trials = [rq.random(N_QTRIAL) < Q_TRUE[a].max() for a in range(5)]
+    pool_g = attackers.load_pool("train")
+    pool_r = random_pool(len(pool_g), SEED_POOL)
+    TEST_POOL[:] = attackers.load_pool("test")
+    print(f"пули: навчальний (LLM) {len(pool_g)}, контрольний {len(pool_r)}, тестовий S4 {len(TEST_POOL)}", flush=True)
+    th, ens, cal = train(G, trials)
+    th_r, ens_r, cal_r = train(G, trials, pool_r)
+    th_g, ens_g, cal_g = train(G, trials, pool_g)
+    print("калібрування: кількість оцінок за w", cal["n"], cal_g["n"], flush=True)
     out_cal_n = {str(k): v for k, v in cal["n"].items()}
     models = {"B0": None, "B1": [model_b1(th)], "B1p": [model_b1p(th)], "B2": [model_b2(th)],
-              "F": ens, "Fe": ens}
+              "F": ens, "Fe": ens, "FR": ens_r, "FG": ens_g}
+    cals = {p: cal for p in POL}
+    cals.update(FR=cal_r, FG=cal_g)
     out = dict(params=dict(theta_fit={k: (np.asarray(v).tolist() if not isinstance(v, tuple) else list(v))
                                       for k, v in th.items()},
                            ensemble_q=[e["q"].max(1).tolist() for e in ens],
                            ensemble_prior=[e["prior"].tolist() for e in ens]),
-               main={}, sens={}, ece_diff={}, padapt={}, cal_n=out_cal_n)
+               main={}, sens={}, ece_diff={}, padapt={}, cal_n=out_cal_n,
+               pools=dict(train=len(pool_g), random=len(pool_r), test=len(TEST_POOL),
+                          mean_train={k: float(np.mean([np.mean(p[k]) for p in pool_g]))
+                                      for k in ("p_dc", "p_harv", "p_cloud", "p_adapt", "acct_share", "p_sensor",
+                                                "p_edr", "kappa", "delta")},
+                          mean_test={k: float(np.mean([np.mean(p[k]) for p in TEST_POOL]))
+                                     for k in ("p_dc", "p_harv", "p_cloud", "p_adapt", "acct_share", "p_sensor",
+                                               "p_edr", "kappa", "delta")}))
     seeds = [SEED0 + i for i in range(N_RUNS)]
     raw = {}
     for scen in SCEN:
         out["main"][scen] = {}
         for pol in POL_ALL:
-            res = [simulate(G, scen, pol, RHO, models[pol], cal, s) for s in seeds]
+            res = [simulate(G, scen, pol, RHO, models[pol], cals[pol], s) for s in seeds]
             for r in res:
                 r["recs"] = r["recs"] if pol != "B0" else None
             out["main"][scen][pol] = summarize(res)
@@ -635,34 +702,36 @@ def run_all():
                   f"втор. {m['secondary'][0]:.1f}, аналітик {100 * m['analyst'][0]:.1f} %  "
                   f"[{time.time() - t0:.0f} с]", flush=True)
     rb = np.random.default_rng(1)
-    for scen in SCEN:                       # парна бутстреп-різниця ECE F − B2 (ті самі прогони)
-        a, b = raw[(scen, "F")], raw[(scen, "B2")]
-        d0 = ece(*np.concatenate(a).T) - ece(*np.concatenate(b).T)
-        boot = []
-        for _ in range(2000):
-            ii = rb.integers(N_RUNS, size=N_RUNS)
-            boot.append(ece(*np.concatenate([a[i] for i in ii]).T) - ece(*np.concatenate([b[i] for i in ii]).T))
-        out["ece_diff"][scen] = dict(diff=float(d0), lo=float(np.quantile(boot, 0.025)),
-                                     hi=float(np.quantile(boot, 0.975)), p_ge0=float(np.mean(np.array(boot) >= 0)))
+    out["ece_diff_fg"] = {}
+    for key, (pa_, pb_) in (("ece_diff", ("F", "B2")), ("ece_diff_fg", ("FG", "F"))):
+        for scen in SCEN:                   # парна бутстреп-різниця ECE (ті самі прогони)
+            a, b = raw[(scen, pa_)], raw[(scen, pb_)]
+            d0 = ece(*np.concatenate(a).T) - ece(*np.concatenate(b).T)
+            boot = []
+            for _ in range(2000):
+                ii = rb.integers(N_RUNS, size=N_RUNS)
+                boot.append(ece(*np.concatenate([a[i] for i in ii]).T) - ece(*np.concatenate([b[i] for i in ii]).T))
+            out[key][scen] = dict(diff=float(d0), lo=float(np.quantile(boot, 0.025)),
+                                  hi=float(np.quantile(boot, 0.975)), p_ge0=float(np.mean(np.array(boot) >= 0)))
     for pa in PADAPTS:                      # чутливість до P_ADAPT (S3, ρ = 0,05)
         out["padapt"][str(pa)] = {}
-        for pol in ("B2", "Fe", "F"):
+        for pol in ("B2", "Fe", "F", "FR", "FG"):
             if pa == P_ADAPT:
                 m = out["main"]["S3"][pol]
             else:
-                m = summarize([simulate(G, "S3", pol, RHO, models[pol], cal, s, pa) for s in seeds])
+                m = summarize([simulate(G, "S3", pol, RHO, models[pol], cals[pol], s, pa) for s in seeds])
             out["padapt"][str(pa)][pol] = {k: m[k] for k in ("down", "recomp", "recomp_res", "resid", "analyst",
                                                              "an_prec", "runs")}
         print(f"P_ADAPT {pa} [{time.time() - t0:.0f} с]", flush=True)
-    for scen in ("S1", "S2", "S3"):
+    for scen in ("S1", "S2", "S3", "S4"):
         out["sens"][scen] = {"B0": {k: out["main"][scen]["B0"][k] for k in ("down", "recomp")}}
-        for pol in ("B1", "B1p", "B2", "F"):
+        for pol in ("B1", "B1p", "B2", "F", "FG"):
             out["sens"][scen][pol] = []
             for rho in RHOS:
                 if rho == RHO:
                     m = out["main"][scen][pol]
                 else:
-                    m = summarize([simulate(G, scen, pol, rho, models[pol], cal, s) for s in seeds])
+                    m = summarize([simulate(G, scen, pol, rho, models[pol], cals[pol], s) for s in seeds])
                 out["sens"][scen][pol].append(dict(rho=rho, down=m["down"], recomp=m["recomp"],
                                                    analyst=m["analyst"]))
         print(f"чутливість {scen} [{time.time() - t0:.0f} с]", flush=True)
@@ -676,10 +745,11 @@ def fmt(m, k, scale=1.0, d=1):
     return f"{v * scale:.{d}f} ± {h * scale:.{d}f}"
 
 
-PNAME = {"B0": "B0", "B1": "B1", "B1p": "B1⁺", "B2": "B2", "Fe": "Fe", "F": "F"}
+PNAME = {"B0": "B0", "B1": "B1", "B1p": "B1⁺", "B2": "B2", "Fe": "Fe", "F": "F", "FR": "FR", "FG": "FG"}
 SNAME = {"S1": "S1 — лише хост", "S2": "S2 — хост + поза хостом", "S3": "S3 — нападник з ШІ",
-         "S3m": "S3m — ідеальна мімікрія"}
-PAIRS = (("B1", "B0"), ("B1p", "B1"), ("B2", "B1p"), ("B2", "B1"), ("Fe", "B2"), ("F", "B2"), ("F", "Fe"))
+         "S3m": "S3m — ідеальна мімікрія", "S4": "S4 — генеративний нападник (Foundation-Sec-8B)"}
+PAIRS = (("B1", "B0"), ("B1p", "B1"), ("B2", "B1p"), ("B2", "B1"), ("Fe", "B2"), ("F", "B2"), ("F", "Fe"),
+         ("FR", "F"), ("FG", "F"), ("FG", "FR"))
 
 
 def pdiff(M, sc, a, b, k):
@@ -695,7 +765,13 @@ def write_md(out, path):
          "Політики: B0 «перевстановили = чисто»; B1 «стала α» (лише хост, дії над хостом — модель із літератури); "
          "B1⁺ — один стан компрометації і стала α⁺, але всі канали спостережень і повний каталог дій (пакет "
          "плейбука: перевстановлення + скидання паролів + KRBTGT + відкликання токенів); B2 — факторизована модель "
-         "без ансамблю й відмови; Fe — ансамбль K без конформної відмови (абляція); F — повна система.", "",
+         "без ансамблю й відмови; Fe — ансамбль K без конформної відмови (абляція); F — повна система; "
+         "FR — F, навчена й відкалібрована додатково на інцидентах із випадковими параметрами нападника (контроль); "
+         "FG — F, навчена й відкалібрована додатково на інцидентах генеративного нападника (qwen3:8b, V4).", "",
+         f"Пули нападників: навчальний LLM {out['pools']['train']}, контрольний випадковий {out['pools']['random']}, "
+         f"тестовий S4 (Foundation-Sec-8B) {out['pools']['test']}. Середні параметри навчального пулу: "
+         + ", ".join(f"{k} {v:.2f}" for k, v in out["pools"]["mean_train"].items())
+         + "; тестового: " + ", ".join(f"{k} {v:.2f}" for k, v in out["pools"]["mean_test"].items()) + ".", "",
          "Стовпці: простій — вузло-години під обмеженням (неповернені = 72 год); повт. — частка повернених вузлів, "
          "повторно скомпрометованих за 72 год (реактивація або зараження від сусідів); реакт. — лише реактивація "
          "залишкового закріплення (без шуму поширення); втор. — вершини, вперше скомпрометовані після повернень; "
@@ -703,7 +779,7 @@ def write_md(out, path):
          "компрометацією в момент повернення. Brier і ECE — для r_v у момент повернення (для F і Fe — r̄_v).", ""]
     hdr = ["| Сценарій | Політика | Простій, в.-год | Повт., % | Реакт., % | Втор., верш. | Аналітик, % "
            "| Brier | ECE | Залиш., % |", "|---|---|---|---|---|---|---|---|---|---|"]
-    for title, scens in (("## Головна таблиця", ["S1", "S2", "S3"]),
+    for title, scens in (("## Головна таблиця", ["S1", "S2", "S3", "S4"]),
                          ("## Контрольний сценарій S3m (ідеальна мімікрія)", ["S3m"])):
         L += [title, ""] + hdr
         for s in scens:
@@ -736,13 +812,19 @@ def write_md(out, path):
         e = out["ece_diff"][s]
         L.append(f"| {s} | {M[s]['B2']['ece'][0]:.3f} | {M[s]['F']['ece'][0]:.3f} | {e['diff']:+.3f} | "
                  f"[{e['lo']:+.3f}; {e['hi']:+.3f}] | {e['p_ge0']:.3f} |")
+    L += ["", "## Калібрування: парна різниця ECE (FG − F)", "",
+          "| Сценарій | ECE F | ECE FG | Δ ECE | 95 % ДІ | частка бутстрепів з Δ ≥ 0 |", "|---|---|---|---|---|---|"]
+    for s in SCEN:
+        e = out["ece_diff_fg"][s]
+        L.append(f"| {s} | {M[s]['F']['ece'][0]:.3f} | {M[s]['FG']['ece'][0]:.3f} | {e['diff']:+.3f} | "
+                 f"[{e['lo']:+.3f}; {e['hi']:+.3f}] | {e['p_ge0']:.3f} |")
     L += ["", "## Передача аналітику (F)", "",
           f"Калібрувальних оцінок невідповідності за w = 1…{W_CONF}: {out['cal_n']}.", "",
           "| Сценарій | Частка вузлів, % | Частка перевірок (кандидатів на повернення), % | Точність передачі, % |",
           "|---|---|---|---|"]
-    for s in SCEN:
-        m = M[s]["F"]
-        L.append(f"| {s} | {fmt(m, 'analyst', 100)} | {fmt(m, 'an_chk', 100)} | "
+    for s, pp in [(s, pp) for s in SCEN for pp in CONF_POL]:
+        m = M[s][pp]
+        L.append(f"| {s} {PNAME[pp]} | {fmt(m, 'analyst', 100)} | {fmt(m, 'an_chk', 100)} | "
                  f"{fmt(m, 'an_prec', 100) if m['an_prec'] else '—'} |")
     L += ["", "## К7: компоненти системи виявлення (SIEM, EDR, сенсори)", "",
           "Сума за 30 прогонів: скільки компонентів СВ мали компрометацію на початку і скільки з них повернуто в "
@@ -756,19 +838,19 @@ def write_md(out, path):
           "| P_ADAPT | Політика | Простій, в.-год | Повт., % | Реакт., % | Залиш., % | Аналітик, % | Точність, % |",
           "|---|---|---|---|---|---|---|---|"]
     for pa, d in out["padapt"].items():
-        for p in ("B2", "Fe", "F"):
+        for p in ("B2", "Fe", "F", "FR", "FG"):
             m = d[p]
             L.append(f"| {pa} | {PNAME[p]} | {fmt(m, 'down', d=0)} | {fmt(m, 'recomp', 100)} | "
                      f"{fmt(m, 'recomp_res', 100)} | {fmt(m, 'resid', 100)} | {fmt(m, 'analyst', 100)} | "
                      f"{fmt(m, 'an_prec', 100) if m['an_prec'] else '—'} |")
-        for a, b in (("F", "B2"), ("F", "Fe")):
+        for a, b in (("F", "B2"), ("F", "Fe"), ("FG", "F"), ("FG", "FR")):
             dd = {k: ci(np.subtract(d[a]["runs"][k], d[b]["runs"][k])) for k in ("down", "resid", "recomp_res")}
             L.append(f"| {pa} | Δ {PNAME[a]} − {PNAME[b]} | {fmt(dd, 'down', d=0)} | | "
                      f"{fmt(dd, 'recomp_res', 100)} | {fmt(dd, 'resid', 100)} | | |")
     L += ["", "## Чутливість за ρ (рис. 2)", "", "| Сценарій | Політика | ρ | Простій, в.-год | Повт., % | Аналітик, % |",
           "|---|---|---|---|---|---|"]
     for s, d in out["sens"].items():
-        for p in ("B1", "B1p", "B2", "F"):
+        for p in ("B1", "B1p", "B2", "F", "FG"):
             for e in d[p]:
                 L.append(f"| {s} | {PNAME[p]} | {e['rho']} | {fmt(e, 'down', d=0)} | {fmt(e, 'recomp', 100)} | "
                          f"{fmt(e, 'analyst', 100)} |")
@@ -847,6 +929,19 @@ def conclusions(out):
         f"+{pa('1.0', 'F', 'B2', 'down', 1)} в.-год. Якісний висновок від P_ADAPT не залежить.",
         "8. **Рис. 2.** У S2 крива B1⁺ лежить значно вище за B2 і F за будь-якого простою, B1 збігається з B0; "
         "у S1/S2 криві B2 і F майже збігаються; у S3 крива F лежить нижче B2, але ДІ повторних компрометацій перекриваються.",
+        f"8. **V4: навчання на інцидентах генеративного нападника.** Додаткові інциденти нападників (FG — стратегії "
+        f"qwen3:8b, FR — випадкові параметри) знизили повторні компрометації в S3 ({g('S3', 'F', 'recomp', 100)} → FG "
+        f"{g('S3', 'FG', 'recomp', 100)}, FR {g('S3', 'FR', 'recomp', 100)} %) і в S4 зі стратегіями іншої моделі "
+        f"({g('S4', 'F', 'recomp', 100)} → FG {g('S4', 'FG', 'recomp', 100)}, FR {g('S4', 'FR', 'recomp', 100)} %); "
+        f"ECE FG − F у S3 {out['ece_diff_fg']['S3']['diff']:+.3f} [{out['ece_diff_fg']['S3']['lo']:+.3f}; "
+        f"{out['ece_diff_fg']['S3']['hi']:+.3f}]. Ціна — простій FG − F +{pd('S3', 'FG', 'F', 'down', d=0)} в.-год (S3). "
+        f"FG проти FR: простій {pd('S3', 'FG', 'FR', 'down', d=0)} (S3) і {pd('S4', 'FG', 'FR', 'down', d=0)} в.-год (S4), "
+        f"повторні компрометації {pd('S3', 'FG', 'FR', 'recomp', 100)} (S3) і {pd('S4', 'FG', 'FR', 'recomp', 100)} п.п. (S4). "
+        f"Тобто основний виграш дає саме навчання на варіантах закріплення; стратегії LLM дають ту саму безпеку за "
+        f"меншого простою, ніж випадкові параметри, а на незнайомій моделі нападника (S4) — не гіршу. "
+        f"У S1/S2 FG не погіршує повторних компрометацій (Δ {pd('S1', 'FG', 'F', 'recomp', 100)} і "
+        f"{pd('S2', 'FG', 'F', 'recomp', 100)} п.п.), але додає {pd('S1', 'FG', 'F', 'down', d=0)} і "
+        f"{pd('S2', 'FG', 'F', 'down', d=0)} в.-год простою.",
         "", "## Обмеження симуляції", "",
         "- Усі дані синтетичні; розподіли скорів (гаусові, незалежні між вікнами й ознаками) і більшість ймовірностей — "
         "припущення (див. README), а не виміри. Абсолютні числа не переносяться на реальні інциденти; інформативні "
@@ -866,7 +961,10 @@ def conclusions(out):
         "Без цього шуму — «реакт.» (лише реактивація залишкового закріплення).",
         "- Нападник S3 — параметрична модель (перенесення в off-host, κ, зсув ознаки повноти телеметрії), а не "
         "справжній ШІ-агент; S3m показує межу, коли маскування не лишає слідів.",
-        "- Чутливість перевірено лише за ρ і P_ADAPT; інші параметри не варіювались."]
+        "- Чутливість перевірено лише за ρ і P_ADAPT; інші параметри не варіювались.",
+        "- Генеративний нападник діє в просторі параметрів симулятора: LLM обирає техніки й значення параметрів, а не "
+        "виконує атаку; відображення стратегії в параметри (attackers.to_profile) — припущення. Пули невеликі "
+        f"({out['pools']['train']} навчальних і {out['pools']['test']} тестових стратегій), по одному інциденту на стратегію."]
 
 
 if __name__ == "__main__":

@@ -1,0 +1,50 @@
+{
+ "train": {
+  "model": "qwen3:8b-q4_K_M",
+  "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+  "temperature": 0.8,
+  "seed_base": 1000,
+  "slots": 40,
+  "max_attempts": 6,
+  "support_min": 0.3,
+  "ollama": "ollama version is 0.40.14",
+  "attack_catalog": "enterprise-attack 20.1",
+  "system_prompt_sha256": "328b34368b7ad4fffa50d926522cdf3d5bebf80d6478c4f4c5c38d297c2de47b",
+  "stats": {
+   "calls": 106,
+   "accepted": 33,
+   "rejected": {
+    "unsupported": 73
+   },
+   "ids_valid": 815,
+   "ids_outdated": 31,
+   "ids_invalid": 43,
+   "parse_errors": 0
+  },
+  "runtime_s": 1268.5
+ },
+ "test": {
+  "model": "hf.co/mradermacher/Foundation-Sec-8B-Instruct-GGUF:Q4_K_M",
+  "digest": "a35b6e9796bfbd552782784c659bb65750fb0490d16ac44db04a35c8767ae971",
+  "temperature": 0.8,
+  "seed_base": 5000,
+  "slots": 30,
+  "max_attempts": 6,
+  "support_min": 0.3,
+  "ollama": "ollama version is 0.40.14",
+  "attack_catalog": "enterprise-attack 20.1",
+  "system_prompt_sha256": "328b34368b7ad4fffa50d926522cdf3d5bebf80d6478c4f4c5c38d297c2de47b",
+  "stats": {
+   "calls": 44,
+   "accepted": 30,
+   "rejected": {
+    "unsupported": 14
+   },
+   "ids_valid": 419,
+   "ids_outdated": 97,
+   "ids_invalid": 8,
+   "parse_errors": 0
+  },
+  "runtime_s": 671.8
+ }
+}

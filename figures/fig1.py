@@ -19,14 +19,14 @@ L = {
         m4="М4. Конформна\nперевірка (ШІ)\n$p_v$", m3="М3. Оцінювання\nстану (ШІ)\n$\\bar r_v,\\ r_v^{+}$",
         m5="М5. Модуль\nрішень\n$r_{\\max},\\ p_{\\min}$",
         o1="READY\n(повернути\nу роботу)", o2="HOLD\n(виконати\nнабір $U^{*}$)", o3="ANALYST\n(передати\nаналітику)",
-        m6="М6. Навчання\nі калібрування\nмоделей"),
+        m6="М6. LLM-нападник,\nнавчання і\nкалібрування (ШІ)"),
     "en": dict(
         s1="EDR telemetry,\nAD and\ncloud logs", s2="Incident\nresponse\ntickets",
         m1="M1. Features and\nclassifier (AI)\n$x_{v,t},\\ s_{v,t}$", m2="M2. LLM parser (AI)\nof actions $a\\in A$\nand ATT&CK",
         m4="M4. Conformal\ncheck (AI)\n$p_v$", m3="M3. State\nestimation (AI)\n$\\bar r_v,\\ r_v^{+}$",
         m5="M5. Decision\nmodule\n$r_{\\max},\\ p_{\\min}$",
         o1="READY\n(return\nto service)", o2="HOLD\n(execute\nset $U^{*}$)", o3="ANALYST\n(escalate\nto analyst)",
-        m6="M6. Training\nand calibration\nof models"),
+        m6="M6. LLM attacker,\ntraining and\ncalibration (AI)"),
 }
 
 W, H = 82, 72            # мм

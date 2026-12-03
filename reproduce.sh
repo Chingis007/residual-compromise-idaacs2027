@@ -1,5 +1,5 @@
 #!/bin/sh
-# Rebuild all results and figures from scratch (~1.5 min).
+# Rebuild all results and figures from scratch (~3 min, uses the archived attacker pools).
 set -e
 cd "$(dirname "$0")"
 python3 sim.py
