@@ -1,0 +1,102 @@
+"""Fig. 1: architecture of the system (modules M1-M6), black and white, 82 mm.
+All blocks have equal size; text fills about 80 % of a block.
+    python3 figures/fig1.py   (-> figures/fig1_uk.png/pdf, figures/fig1_en.png/pdf)
+"""
+import os
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from matplotlib.patches import Rectangle
+
+plt.rcParams.update({"font.family": "Times New Roman", "mathtext.fontset": "stix",
+                     "pdf.fonttype": 42})
+
+L = {
+    "uk": dict(
+        s1="Телеметрія EDR,\nжурнали AD\nі хмари", s2="Тікети\nреагування\nна інциденти",
+        m1="М1. Ознаки і\nкласифікатор (ШІ)\n$x_{v,t},\\ s_{v,t}$", m2="М2. LLM-парсер (ШІ)\nдій $a\\in A$\nі технік ATT&CK",
+        m4="М4. Конформна\nперевірка (ШІ)\n$p_v$", m3="М3. Оцінювання\nстану (ШІ)\n$\\bar r_v,\\ r_v^{+}$",
+        m5="М5. Модуль\nрішень\n$r_{\\max},\\ p_{\\min}$",
+        o1="READY\n(повернути\nу роботу)", o2="HOLD\n(виконати\nнабір $U^{*}$)", o3="ANALYST\n(передати\nаналітику)",
+        m6="М6. Навчання\nі калібрування\nмоделей"),
+    "en": dict(
+        s1="EDR telemetry,\nAD and\ncloud logs", s2="Incident\nresponse\ntickets",
+        m1="M1. Features and\nclassifier (AI)\n$x_{v,t},\\ s_{v,t}$", m2="M2. LLM parser (AI)\nof actions $a\\in A$\nand ATT&CK",
+        m4="M4. Conformal\ncheck (AI)\n$p_v$", m3="M3. State\nestimation (AI)\n$\\bar r_v,\\ r_v^{+}$",
+        m5="M5. Decision\nmodule\n$r_{\\max},\\ p_{\\min}$",
+        o1="READY\n(return\nto service)", o2="HOLD\n(execute\nset $U^{*}$)", o3="ANALYST\n(escalate\nto analyst)",
+        m6="M6. Training\nand calibration\nof models"),
+}
+
+W, H = 82, 72            # мм
+BW, BH = 24.0, 9.0      # однаковий розмір усіх блоків, мм
+COLS = [2.5, 29.0, 55.5]          # ліві краї трьох стовпців
+ROWS = [66.8, 54.8, 42.8, 30.8, 18.8, 5.8]   # центри шести рядків
+FILL = 0.80              # частка блоку, яку займає текст
+LW_BOX, LW_ARR = 1.0, 0.9
+
+
+def box(ax, fig, col, row, text, dashed=False):
+    x0, yc = COLS[col], ROWS[row]
+    ax.add_patch(Rectangle((x0, yc - BH / 2), BW, BH, fill=False, lw=LW_BOX, ec="black",
+                           ls=(0, (3.5, 2)) if dashed else "-"))
+    t = ax.text(x0 + BW / 2, yc, text, ha="center", va="center", linespacing=1.1, fontsize=10)
+    # підібрати кегль так, щоб текст займав FILL блоку (за шириною або висотою)
+    r = fig.canvas.get_renderer()
+    for _ in range(3):
+        bb = t.get_window_extent(r).transformed(ax.transData.inverted())
+        k = min(FILL * BW / bb.width, FILL * BH / bb.height)
+        t.set_fontsize(t.get_fontsize() * k)
+    return dict(x0=x0, x1=x0 + BW, t=yc + BH / 2, b=yc - BH / 2, xc=x0 + BW / 2, yc=yc)
+
+
+def arrow(ax, pts, dashed=False):
+    ls = (0, (3, 2)) if dashed else "-"
+    xs, ys = zip(*pts)
+    ax.plot(xs, ys, color="black", lw=LW_ARR, ls=ls, solid_capstyle="butt")
+    ax.annotate("", xy=pts[-1], xytext=pts[-2],
+                arrowprops=dict(arrowstyle="-|>", lw=LW_ARR, color="black", mutation_scale=8,
+                                shrinkA=0, shrinkB=0))
+
+
+def draw(lang):
+    t = L[lang]
+    fig = plt.figure(figsize=(W / 25.4, H / 25.4))
+    ax = fig.add_axes([0, 0, 1, 1]); ax.set_xlim(0, W); ax.set_ylim(0, H); ax.axis("off")
+    s1 = box(ax, fig, 0, 0, t["s1"], dashed=True)
+    s2 = box(ax, fig, 2, 0, t["s2"], dashed=True)
+    m1 = box(ax, fig, 0, 1, t["m1"])
+    m2 = box(ax, fig, 2, 1, t["m2"])
+    m4 = box(ax, fig, 0, 2, t["m4"])
+    m3 = box(ax, fig, 1, 2, t["m3"])
+    m5 = box(ax, fig, 1, 3, t["m5"])
+    o1 = box(ax, fig, 0, 4, t["o1"])
+    o2 = box(ax, fig, 1, 4, t["o2"])
+    o3 = box(ax, fig, 2, 4, t["o3"])
+    m6 = box(ax, fig, 2, 5, t["m6"], dashed=True)
+
+    arrow(ax, [(s1["xc"], s1["b"]), (s1["xc"], m1["t"])])
+    arrow(ax, [(s2["xc"], s2["b"]), (s2["xc"], m2["t"])])
+    arrow(ax, [(m1["xc"], m1["b"]), (m1["xc"], m4["t"])])
+    arrow(ax, [(m1["x1"], m1["yc"]), (m3["xc"] - 4, m1["yc"]), (m3["xc"] - 4, m3["t"])])
+    arrow(ax, [(m2["x0"], m2["yc"]), (m3["xc"] + 4, m2["yc"]), (m3["xc"] + 4, m3["t"])])
+    arrow(ax, [(m4["xc"], m4["b"]), (m4["xc"], m5["yc"]), (m5["x0"], m5["yc"])])
+    arrow(ax, [(m3["xc"], m3["b"]), (m3["xc"], m5["t"])])
+    ybus = (m5["b"] + o2["t"]) / 2
+    ax.plot([m5["xc"], m5["xc"]], [m5["b"], ybus], color="black", lw=LW_ARR)
+    ax.plot([o1["xc"], o3["xc"]], [ybus, ybus], color="black", lw=LW_ARR)
+    for o in (o1, o2, o3):
+        arrow(ax, [(o["xc"], ybus), (o["xc"], o["t"])])
+    arrow(ax, [(o3["xc"], o3["b"]), (o3["xc"], m6["t"])], dashed=True)
+    xr = (m6["x1"] + W) / 2
+    arrow(ax, [(m6["x1"], m6["yc"]), (xr, m6["yc"]), (xr, m3["yc"] - 2.5), (m3["x1"], m3["yc"] - 2.5)], dashed=True)
+    xl = m4["x0"] / 2
+    arrow(ax, [(m6["x0"], m6["yc"]), (xl, m6["yc"]), (xl, m4["yc"]), (m4["x0"], m4["yc"])], dashed=True)
+    for ext in ("png", "pdf"):
+        fig.savefig(os.path.join(os.path.dirname(os.path.abspath(__file__)), f"fig1_{lang}.{ext}"), dpi=600)
+    plt.close(fig)
+
+
+for lang in L:
+    draw(lang)

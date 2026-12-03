@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: "If you use this code, please cite the paper."
+title: "Residual compromise assessment after incident response: simulation code"
+authors:
+  - family-names: Karaulnyi
+    given-names: Kyrylo
+    affiliation: Khmelnytskyi National University
+  - family-names: Savenko
+    given-names: Oleg
+    affiliation: Khmelnytskyi National University
+license: MIT
+version: "1.0.0"
+date-released: "2027-02-28"
+repository-code: "https://github.com/Chingis007/residual-compromise-idaacs2027"
+preferred-citation:
+  type: conference-paper
+  title: "An AI-Driven System for Estimating Residual Compromise of Enterprise Network Nodes After Cyber Incident Response"
+  authors:
+    - family-names: Karaulnyi
+      given-names: Kyrylo
+    - family-names: Savenko
+      given-names: Oleg
+  conference:
+    name: "14th IEEE International Conference on Intelligent Data Acquisition and Advanced Computing Systems (IDAACS 2027)"
+  year: 2027
