@@ -12,6 +12,7 @@ license: MIT
 version: "1.0.0"
 date-released: "2027-02-28"
 repository-code: "https://github.com/Chingis007/residual-compromise-idaacs2027"
+doi: "10.5281/zenodo.24785203"
 preferred-citation:
   type: conference-paper
   title: "An AI-Driven System for Estimating Residual Compromise of Enterprise Network Nodes After Cyber Incident Response"

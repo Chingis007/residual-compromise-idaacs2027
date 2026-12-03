@@ -1,5 +1,7 @@
 # Residual compromise assessment after incident response — simulation
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24785203.svg)](https://doi.org/10.5281/zenodo.24785203)
+
 Code and data accompanying the paper
 
 > K. Karaulnyi and O. Savenko, "An AI-Driven System for Estimating Residual Compromise of Enterprise Network Nodes After Cyber Incident Response," submitted to *IEEE IDAACS 2027*.
