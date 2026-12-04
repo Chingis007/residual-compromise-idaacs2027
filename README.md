@@ -4,7 +4,7 @@
 
 Code and data accompanying the paper
 
-> K. Karaulnyi and O. Savenko, "An AI-Driven System for Estimating Residual Compromise of Enterprise Network Nodes After Cyber Incident Response," submitted to *IEEE IDAACS 2027*.
+> K. Karaulnyi, S. Lysenko, O. Savenko, and B. Savenko, "An AI-Driven System for Estimating Residual Compromise of Enterprise Network Nodes After Cyber Incident Response," submitted to *IEEE IDAACS 2027*.
 
 The repository reproduces every number in Table II and Fig. 2 of the paper, as well as the ablation, sensitivity and calibration analyses reported in the text.
 

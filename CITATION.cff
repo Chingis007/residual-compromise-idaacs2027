@@ -5,8 +5,14 @@ authors:
   - family-names: Karaulnyi
     given-names: Kyrylo
     affiliation: Khmelnytskyi National University
+  - family-names: Lysenko
+    given-names: Sergii
+    affiliation: Khmelnytskyi National University
   - family-names: Savenko
     given-names: Oleg
+    affiliation: Khmelnytskyi National University
+  - family-names: Savenko
+    given-names: Bohdan
     affiliation: Khmelnytskyi National University
 license: MIT
 version: "1.0.0"
@@ -19,8 +25,12 @@ preferred-citation:
   authors:
     - family-names: Karaulnyi
       given-names: Kyrylo
+    - family-names: Lysenko
+      given-names: Sergii
     - family-names: Savenko
       given-names: Oleg
+    - family-names: Savenko
+      given-names: Bohdan
   conference:
     name: "14th IEEE International Conference on Intelligent Data Acquisition and Advanced Computing Systems (IDAACS 2027)"
   year: 2027
