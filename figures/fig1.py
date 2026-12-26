@@ -1,5 +1,5 @@
 """Fig. 1: architecture of the system (modules M1-M6), black and white, 82 mm.
-All blocks have equal size; text fills about 80 % of a block; every line enters the base of its arrowhead.
+All blocks have equal size and one font size (about 8 pt in the English version); every line enters the base of its arrowhead.
     python3 figures/fig1.py   (-> figures/fig1_uk.png/pdf, figures/fig1_en.png/pdf)
 """
 import os
@@ -19,21 +19,24 @@ L = {
         m5="М5. Модуль\nрішень\n$r_{\\max},\\ p_{\\min}$",
         o1="READY\n(повернути\nу роботу)", o2="HOLD\n(виконати\nнабір $U^{*}$)", o3="ANALYST\n(передати\nаналітику)",
         m6="М6. LLM-нападник,\nнавчання і\nкалібрування (ШІ)"),
-    "en": dict(
-        s1="EDR telemetry,\nAD and cloud logs", s2="Incident response\ntickets",
-        m1="M1. Features and\nclassifier (AI)\n$x_{v,t},\\ s_{v,t}$", m2="M2. LLM ticket\nparser (AI)\nactions $a\\in A$",
-        m4="M4. Conformal\ncheck (AI)\n$p_v$", m3="M3. State\nestimation (AI)\n$\\bar r_v,\\ r_v^{+}$",
-        m5="M5. Decision module\n$r_{\\max},\\ p_{\\min}$",
-        o1="READY\n(return to service)", o2="HOLD\n(execute set $U^{*}$)", o3="ANALYST\n(escalate)",
-        m6="M6. LLM attacker,\ntraining and\ncalibration (AI)"),
+    "en": dict(   # 26.12 (п'яте рев'ю, X8-1): по 2 короткі рядки, без формул, щоб кегль був ≥7 pt
+        s1="EDR, AD and\ncloud logs", s2="Incident\ntickets",
+        m1="M1. Classifier\n(AI)", m2="M2. LLM ticket\nparser (AI)",
+        m4="M4. Conformal\ncheck (AI)", m3="M3. State\nestimate (AI)",
+        m5="M5. Decision\nmodule",
+        o1="READY\n(return)", o2="HOLD\n(execute $U^{*}$)", o3="ANALYST\n(escalate)",
+        m6="M6. LLM-based\ntraining (AI)"),
 }
 
 W, H = 82, 66            # мм (25.12: 72 → 66, щоб звільнити рядки)
 BW, BH = 23.0, 7.6      # однаковий розмір усіх блоків, мм
 COLS = [5.5, 31.0, 56.5]          # ліві краї трьох стовпців
 ROWS = [61.4, 50.4, 39.4, 28.4, 17.4, 5.0]   # центри шести рядків
-FILL = 0.80              # частка блоку, яку займає текст
+FILL = 0.85              # 26.12б: найдовший текст займає 85 % блоку, тоді кегль усіх блоків ≈8 pt (шаблон)
 LW_BOX, LW_ARR = 1.0, 0.9
+
+
+TEXTS = []
 
 
 def box(ax, fig, col, row, text, dashed=False):
@@ -47,6 +50,7 @@ def box(ax, fig, col, row, text, dashed=False):
         bb = t.get_window_extent(r).transformed(ax.transData.inverted())
         k = min(FILL * BW / bb.width, FILL * BH / bb.height)
         t.set_fontsize(t.get_fontsize() * k)
+    TEXTS.append(t)
     return dict(x0=x0, x1=x0 + BW, t=yc + BH / 2, b=yc - BH / 2, xc=x0 + BW / 2, yc=yc)
 
 
@@ -58,7 +62,7 @@ def arrow(ax, pts, dashed=False):
     d = max(abs(x2 - x1), abs(y2 - y1))
     k = min(1.0, 2.2 / d) if d else 1.0   # лише вістря (2,2 мм), щоб штрихова лінія не ставала суцільною
     ax.annotate("", xy=pts[-1], xytext=(x2 - (x2 - x1) * k, y2 - (y2 - y1) * k),
-                arrowprops=dict(arrowstyle="-|>", lw=LW_ARR, color="black", mutation_scale=6,
+                arrowprops=dict(arrowstyle="-|>", lw=LW_ARR, color="black", mutation_scale=4,
                                 shrinkA=0, shrinkB=0))
 
 
@@ -77,6 +81,11 @@ def draw(lang):
     o2 = box(ax, fig, 1, 4, t["o2"])
     o3 = box(ax, fig, 2, 4, t["o3"])
     m6 = box(ax, fig, 2, 5, t["m6"], dashed=True)
+    fs = min(x.get_fontsize() for x in TEXTS)   # однаковий кегль для всіх блоків
+    for x in TEXTS:
+        x.set_fontsize(fs)
+    print(lang, "кегль", round(fs, 2), "pt")
+    TEXTS.clear()
 
     arrow(ax, [(s1["xc"], s1["b"]), (s1["xc"], m1["t"])])
     arrow(ax, [(s2["xc"], s2["b"]), (s2["xc"], m2["t"])])

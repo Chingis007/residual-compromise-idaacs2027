@@ -20,7 +20,7 @@ The repository reproduces every number in Table II and Fig. 2 of the paper, as w
 
 | Pool | Model (Ollama, Q4_K_M) | Calls | Accepted | Invented technique IDs |
 |---|---|---|---|---|
-| `train` (policy FG) | `qwen3:8b-q4_K_M`, digest in `attackers/meta.json` | 106 | 33 of 40 roles | 43 of 858 (5.0 %) |
+| `train` (policy FG) | `qwen3:8b-q4_K_M`, digest in `attackers/meta.json` | 106 | 33 of 40 roles | 43 of 889 (4.8 %) |
 | `test` (scenario S4) | `hf.co/mradermacher/Foundation-Sec-8B-Instruct-GGUF:Q4_K_M` | 44 | 30 of 30 | 8 of 524 (1.5 %) |
 
 All prompts, seeds and raw responses are stored in `attackers/train.jsonl` and `attackers/test.jsonl`, so `sim.py` does **not** need an LLM and reproduces the paper exactly. To regenerate the pools (results may differ slightly across hardware and Ollama versions, see `attackers/meta.json`):
@@ -32,6 +32,7 @@ python3 attackers.py test 30    # ~11 min
 ```
 
 ## Version history
+- **v1.3.2 (2026-12-26)**: Fig. 1 as in the paper (two-line labels, one font size of about 8 pt, smaller arrowheads); README statistics (43 of 889 invalid technique IDs, 4.8 %) and notation table aligned with the paper; code and results unchanged.
 - **v1.3.1 (2026-12-26)**: Fig. 1 only (solid dash of block M6 under the arrow tip, as in the paper); code and results unchanged.
 - **v1.3 (2026-12-26)**: matches the submitted paper. S3 sensor and EDR compromise probabilities 0.2 and 0.12 (means of the generative strategies); bootstrap ensemble members with an empty class fall back to full-data estimates; Fig. 1 and Fig. 2 as in the paper; added `sensitivity/` (one-at-a-time sensitivity, Holm statistics, silent off-host persistence experiment).
 - v1.2 and earlier: pre-revision code (S3 sensor/EDR 0.6/0.2); numbers differ from the paper.
@@ -76,8 +77,8 @@ Comments in `sim.py` are in Ukrainian. The paper uses Latin letters only; the co
 | `LAM_H`, `LAM_O` | h_H, h_C | reactivation probability per window |
 | `BETA_NET`, `BETA_AUTH` | i_uv | infection probability per edge |
 | `KAPPA` | — | S3 telemetry masking factor |
-| `PARAMS`, `SUPPORT_MIN` (attackers.py) | e^i, e_0 | strategy parameters and significance threshold in the acceptance rule a(e) |
-| `CHANNEL_TECH`, `NEED` (attackers.py) | c(t), C_i | channels of a technique and channels that can realise parameter i |
+| `PARAMS`, `SUPPORT_MIN` (attackers.py) | e_i, e_min | strategy parameters and significance threshold in the acceptance rule acc(e) |
+| `CHANNEL_TECH`, `NEED` (attackers.py) | tgt(t), R_i | channels targeted by a technique and channels that can realise parameter i |
 | `alpha` (in `fit`) | f | constant failure probability of B1 / B1+ |
 | `h`, `o_{v,c}` | z^H, z^c | host and off-host persistence components |
 
