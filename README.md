@@ -32,6 +32,7 @@ python3 attackers.py test 30    # ~11 min
 ```
 
 ## Version history
+- **v1.3.3 (2026-12-26)**: LICENSE lists all four authors as copyright holders; code, results and figures unchanged.
 - **v1.3.2 (2026-12-26)**: Fig. 1 as in the paper (two-line labels, one font size of about 8 pt, smaller arrowheads); README statistics (43 of 889 invalid technique IDs, 4.8 %) and notation table aligned with the paper; code and results unchanged.
 - **v1.3.1 (2026-12-26)**: Fig. 1 only (solid dash of block M6 under the arrow tip, as in the paper); code and results unchanged.
 - **v1.3 (2026-12-26)**: matches the submitted paper. S3 sensor and EDR compromise probabilities 0.2 and 0.12 (means of the generative strategies); bootstrap ensemble members with an empty class fall back to full-data estimates; Fig. 1 and Fig. 2 as in the paper; added `sensitivity/` (one-at-a-time sensitivity, Holm statistics, silent off-host persistence experiment).
