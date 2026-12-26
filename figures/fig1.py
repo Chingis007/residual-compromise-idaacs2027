@@ -20,9 +20,9 @@ L = {
         o1="READY\n(повернути\nу роботу)", o2="HOLD\n(виконати\nнабір $U^{*}$)", o3="ANALYST\n(передати\nаналітику)",
         m6="М6. LLM-нападник,\nнавчання і\nкалібрування (ШІ)"),
     "en": dict(   # 26.12 (п'яте рев'ю, X8-1): по 2 короткі рядки, без формул, щоб кегль був ≥7 pt
-        s1="EDR, AD and\ncloud logs", s2="Incident\ntickets",
+        s1="EDR, AD, and\ncloud logs", s2="Incident\ntickets",
         m1="M1. Classifier\n(AI)", m2="M2. LLM ticket\nparser (AI)",
-        m4="M4. Conformal\ncheck (AI)", m3="M3. State\nestimate (AI)",
+        m4="M4. Conformal\ncheck (AI)", m3="M3. State\nestimator (AI)",
         m5="M5. Decision\nmodule",
         o1="READY\n(return)", o2="HOLD\n(execute $U^{*}$)", o3="ANALYST\n(escalate)",
         m6="M6. LLM-based\ntraining (AI)"),
@@ -31,7 +31,7 @@ L = {
 W, H = 82, 66            # мм (25.12: 72 → 66, щоб звільнити рядки)
 BW, BH = 23.0, 7.6      # однаковий розмір усіх блоків, мм
 COLS = [5.5, 31.0, 56.5]          # ліві краї трьох стовпців
-ROWS = [61.4, 50.4, 39.4, 28.4, 17.4, 5.0]   # центри шести рядків
+ROWS = [61.4, 50.4, 39.4, 28.4, 16.8, 5.0]   # центри шести рядків
 FILL = 0.85              # 26.12б: найдовший текст займає 85 % блоку, тоді кегль усіх блоків ≈8 pt (шаблон)
 LW_BOX, LW_ARR = 1.0, 0.9
 
