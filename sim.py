@@ -63,7 +63,7 @@ P_CONF_H, P_CONF_O, P_CONF_FP = 0.8, 0.05, 0.2  # ймовірність «пі�
 P_RESET_CONF, P_RESET_SUSP = 0.5, 0.2  # плейбук: скидання паролів відомих облікових записів
 N_FP = 10                # чистих вершин, помилково включених в обмеження
 P_DC, P_HARV, P_CLOUD = 0.5, 0.4, 0.3   # S2/S3: DC (golden ticket), викрадення облікових даних, токени
-P_ADAPT, P_SENSOR, P_EDR = 0.7, 0.6, 0.2  # S3: перенесення в off-host, злам сенсора / сервера EDR
+P_ADAPT, P_SENSOR, P_EDR = 0.7, 0.2, 0.12  # S3: перенесення в off-host, злам сенсора / сервера EDR (24.12: 0.6/0.2 → 0.2/0.12 за середніми стратегій LLM, R1.6)
 
 LAM_H, LAM_O = 0.05, 0.03      # год⁻¹, реактивація залишкової компрометації після повернення
 BETA_NET, BETA_AUTH, P_GT = 0.003, 0.002, 0.1  # поширення: мережеве ребро, автентифікаційне, golden ticket
@@ -652,8 +652,13 @@ def train(G, trials, pool=None):
     ens = []
     for k in range(K_ENS):                 # бутстреп навчальних прогонів і випробувань дій
         rb = np.random.default_rng([SEED_TRAIN, 99, k])
-        ens.append(model_b2(fit([tr_runs[i] for i in rb.integers(len(tr_runs), size=len(tr_runs))],
-                                [tr[rb.integers(N_QTRIAL, size=N_QTRIAL)] for tr in trials])))
+        e = fit([tr_runs[i] for i in rb.integers(len(tr_runs), size=len(tr_runs))],
+                [tr[rb.integers(N_QTRIAL, size=N_QTRIAL)] for tr in trials])
+        for key in ("mu", "sd", "mu_z", "sd_z", "prior"):   # 24.12: порожній клас у бутстреп-вибірці → оцінка з повних даних
+            bad = ~np.isfinite(e[key])
+            if bad.any():
+                e[key] = np.where(bad, th[key], e[key])
+        ens.append(model_b2(e))
     return th, ens, calibration(G, th, ens, pool)
 
 
@@ -961,7 +966,7 @@ def conclusions(out):
         "Без цього шуму — «реакт.» (лише реактивація залишкового закріплення).",
         "- Нападник S3 — параметрична модель (перенесення в off-host, κ, зсув ознаки повноти телеметрії), а не "
         "справжній ШІ-агент; S3m показує межу, коли маскування не лишає слідів.",
-        "- Чутливість перевірено лише за ρ і P_ADAPT; інші параметри не варіювались.",
+        "- Чутливість: за ρ і P_ADAPT (вище), а також однофакторна за 16 припущеними параметрами (BETA, COST0, DELTA, KAPPA, LAM_H, LAM_O, MU_H, MU_O, N_FP, P_CLOUD, P_CONF_H, P_DC, P_HARV, Q.artifact, Q.reimage, Q.reset; по 2 значення, разом з контролями 35 конфігурацій), скрипти й результати в `sensitivity/` (`claims_out.txt`). Стійкі: B2 < B1⁺ у S2, FG < F у S4; частка B1 у S2 27–66 %. Крихке: перевага FG над FR за простоєм зникає за AUC_o 0,85 і змінює знак за 0,65 (+318…+342 в.-год). Не варіювались: частка облікових записів, P_GT, аналітик, P_CONF_O/FP, P_RESET_*, q для cloud/krbtgt, K, W, e_min.",
         "- Генеративний нападник діє в просторі параметрів симулятора: LLM обирає техніки й значення параметрів, а не "
         "виконує атаку; відображення стратегії в параметри (attackers.to_profile) — припущення. Пули невеликі "
         f"({out['pools']['train']} навчальних і {out['pools']['test']} тестових стратегій), по одному інциденту на стратегію."]

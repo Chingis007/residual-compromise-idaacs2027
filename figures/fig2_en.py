@@ -23,10 +23,10 @@ plt.rcParams.update({"font.size": 8, "axes.linewidth": 0.8, "xtick.major.width":
 R = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "results.json")))["sens"]
 STYLE = {"B1": dict(color="black", ls=(0, (4, 1.5)), marker="s", mfc="white", label="B1 (constant $f$)"),
          "B1p": dict(color="black", ls=":", marker="D", mfc="white", label="B1$^{+}$ (constant $f$, all actions)"),
-         "B2": dict(color="black", ls="-.", marker="^", mfc="black", label="B2 (no abstention)"),
-         "F": dict(color="black", ls="-", marker="o", mfc="black", label="F (full system)")}
+         "B2": dict(color="black", ls="-.", marker="^", mfc="black", label="B2 (state model)"),
+         "F": dict(color="black", ls="-", marker="o", mfc="black", label="F (ensemble and check)")}
 MM = 1 / 25.4
-fig, axes = plt.subplots(1, 3, figsize=(82 * MM, 56 * MM), sharey=True)
+fig, axes = plt.subplots(1, 3, figsize=(82 * MM, 46 * MM), sharey=True)
 for ax, (scen, title) in zip(axes, [("S1", "S1"), ("S2", "S2"), ("S3", "S3")]):
     d = R[scen]
     for pol, st in STYLE.items():
@@ -40,7 +40,7 @@ for ax, (scen, title) in zip(axes, [("S1", "S1"), ("S2", "S2"), ("S3", "S3")]):
                         xytext=off, textcoords="offset points", fontsize=8)
     b0 = d["B0"]
     ax.plot(b0["down"][0] / 1000, 100 * b0["recomp"][0], ls="none", marker="x", ms=4, mew=0.8,
-            color="black", label="B0 (no verification)")
+            color="black", label="B0 (playbook only)")
     ax.set_title(title, fontsize=8, pad=3)
     ax.set_xlim(0, 1.2)
     ax.set_xticks([0, 0.5, 1.0]); ax.set_xticklabels(["0", "0.5", "1.0"])
@@ -50,7 +50,7 @@ axes[1].set_xlabel("Downtime (10³ node-h)")
 h, l = axes[0].get_legend_handles_labels()
 fig.legend(h, l, loc="upper center", ncol=2, frameon=False, fontsize=8, handlelength=2.4,
            columnspacing=0.8, bbox_to_anchor=(0.5, 1.0))
-fig.tight_layout(pad=0.3, w_pad=0.4, rect=(0, 0, 1, 0.74))
+fig.tight_layout(pad=0.3, w_pad=0.4, rect=(0, 0, 1, 0.68))
 OUT = os.path.dirname(os.path.abspath(__file__))
 fig.savefig(os.path.join(OUT, "fig2_en.png"), dpi=300)
 fig.savefig(os.path.join(OUT, "fig2_en.pdf"))
