@@ -91,6 +91,8 @@ def draw(lang):
     for o in (o1, o2, o3):
         arrow(ax, [(o["xc"], ybus), (o["xc"], o["t"])])
     arrow(ax, [(o3["xc"], o3["b"]), (o3["xc"], m6["t"])], dashed=True)
+    # 26.12 (V1-6): штрих рамки М6 під вістрям, щоб вістря не влучало в розрив пунктиру
+    ax.plot([o3["xc"] - 0.7, o3["xc"] + 0.7], [m6["t"], m6["t"]], color="black", lw=LW_BOX, solid_capstyle="butt")
     xr = (m6["x1"] + W) / 2
     arrow(ax, [(m6["x1"], m6["yc"]), (xr, m6["yc"]), (xr, m3["yc"] - 2.5), (m3["x1"], m3["yc"] - 2.5)], dashed=True)
     xl = 1.2   # 25.12б: довгий відрізок перед вістрям (≈4 мм), лінія входить в основу вістря
